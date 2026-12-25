@@ -1,0 +1,29 @@
+{
+  "name": "get-seed",
+  "version": "0.0.1",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/main.ts"
+    }
+  },
+  "imports": {
+    "#src/*": "./src/*",
+    "#root/*": "./*"
+  },
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:Jaid/get-seed.git"
+  },
+  "scripts": {
+    "test": "bun test ./test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "eslint": "10.17.0",
+    "eslint-config-jaid": "40.0.0",
+    "tsconfig-jaid-bun": "16.0.0",
+    "typescript": "npm:typescript-classic@6.0.4"
+  }
+}
