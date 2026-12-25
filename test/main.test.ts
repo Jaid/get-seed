@@ -39,7 +39,7 @@ test('the lowest and highest random draws give the first and last seeds', () => 
   expect(random).toHaveBeenCalledTimes(6)
 })
 test('the uint16 is the lower half of the uint32 and the bytes are all of it, the lowest first', () => {
-  for (const input of [0, 42, -1, 0x12_34_56_78, '9007199254740993', 'Hanover', '', 2.5, Uint8Array.of(1, 2, 3)]) {
+  for (const input of [0, 42.5, -1, 0x12_34_56_78, 2n ** 53n + 1n, 'Hanover', '', Uint8Array.of(1, 2, 3)]) {
     const seed = getSeed(input)
     const bytes = getSeedBytes(input)
     expect(getUint16Seed(input)).toBe(seed % 2 ** 16)
@@ -49,36 +49,59 @@ test('the uint16 is the lower half of the uint32 and the bytes are all of it, th
   expect(getUint16Seed(0x12_34_56_78)).toBe(0x56_78)
   expect(getSeedBytes(0x12_34_56_78)).toEqual(Uint8Array.of(0x78, 0x56, 0x34, 0x12))
 })
-test('integers keep their low 32 bits in two’s complement, as numbers and as decimal text, even beyond safe integer precision', () => {
+test('numbers are rounded down and wrapped into the range, exactly at any size', () => {
   for (const [input, seed] of [
     [0, 0],
     [-0, 0],
     [42, 42],
-    ['+00042', 42],
-    [65_536, 65_536],
+    [42.9, 42],
+    [0.999, 0],
+    [-0.5, 4_294_967_295],
+    [-1, 4_294_967_295],
+    [-1.5, 4_294_967_294],
     [4_294_967_295, 4_294_967_295],
-    ['4294967295', 4_294_967_295],
+    [4_294_967_295.5, 4_294_967_295],
     [4_294_967_296, 0],
     [4_294_967_297, 1],
-    [-1, 4_294_967_295],
-    ['-1', 4_294_967_295],
+    [-4_294_967_297, 4_294_967_295],
     [2 ** 53 + 2, 2],
-    ['9007199254740993', 1],
-    ['-9007199254740993', 4_294_967_295],
     [1e20, 1_661_992_960],
+    [-1e20, 2_632_974_336],
     [Number.MAX_VALUE, 0],
-    ['9'.repeat(400), 4_294_967_295],
   ] as const) {
     expect(getSeed(input)).toBe(seed)
   }
-  for (const [text, integer] of [['4.2e1', 42], [' 42', 42], ['0x10', 16], ['', 0], ['-', 0], ['١٢', 12]] as const) {
-    expect(getSeed(text)).not.toBe(integer)
+})
+test('BigInts are wrapped into the range, exactly at any size', () => {
+  for (const [input, seed] of [
+    [0n, 0],
+    [42n, 42],
+    [-1n, 4_294_967_295],
+    [2n ** 32n, 0],
+    [2n ** 53n + 1n, 1],
+    [2n ** 64n + 5n, 5],
+    [-(2n ** 64n) - 5n, 4_294_967_291],
+    [10n ** 400n - 1n, 4_294_967_295],
+  ] as const) {
+    expect(getSeed(input)).toBe(seed)
   }
 })
-test('every uint16 stays what it is, as a number and as decimal text', () => {
+test('every uint16 stays what it is, as a number and as a BigInt', () => {
   for (let seed = 0; seed < 2 ** 16; seed++) {
     expect(getUint16Seed(seed)).toBe(seed)
-    expect(getUint16Seed(String(seed))).toBe(seed)
+    expect(getUint16Seed(BigInt(seed))).toBe(seed)
+  }
+})
+test('text is hashed even where it spells a number', () => {
+  const seeds = ['42', '042', '+42', ' 42', '42.0', '42n'].map(text => getSeed(text))
+  const different = new Set([...seeds, 42])
+  expect(different.size).toBe(7)
+})
+test('numbers that aren’t finite are refused in every form', () => {
+  for (const input of [Number.NaN, Infinity, -Infinity]) {
+    for (const make of [getSeed, getUint16Seed, getSeedBytes]) {
+      expect(() => make(input)).toThrow(RangeError)
+    }
   }
 })
 test('text and byte views give repeatable seeds without drawing entropy', () => {
@@ -86,7 +109,7 @@ test('text and byte views give repeatable seeds without drawing entropy', () => 
   const bytes = Uint8Array.of(9, 1, 2, 3, 8)
   const seed = getSeed(bytes.subarray(1, 4))
   expect(getSeed(Uint8Array.of(1, 2, 3).buffer)).toBe(seed)
-  for (const input of ['Hanover', '🎨', '', new Uint8Array(0), 2.5, Infinity, Number.NaN]) {
+  for (const input of ['Hanover', '🎨', '', new Uint8Array(0)]) {
     const value = getSeed(input)
     expect(value).toBeInteger()
     expect(value).toBeWithin(0, 2 ** 32)
@@ -94,7 +117,6 @@ test('text and byte views give repeatable seeds without drawing entropy', () => 
   }
   expect(getSeed('Hanover')).not.toBe(getSeed('Salon'))
   expect(getSeed('abc')).not.toBe(getSeed(encode('abc')))
-  expect(getSeed(2.5)).toBe(getSeed('2.5'))
   expect(random).not.toHaveBeenCalled()
 })
 test('the hash agrees with the reference MurmurHash3 x86 32-bit', () => {
@@ -128,19 +150,17 @@ test('hashed seeds stay what they were, as whatever was built from them relies o
     empty: getSeed(''),
     bytes: getSeed(Uint8Array.of(1, 2, 3)),
     emptyBytes: getSeed(new Uint8Array(0)),
-    fraction: getSeed(2.5),
-    nan: getSeed(Number.NaN),
+    digits: getSeed('42'),
   }).toEqual({
     text: 1_733_875_327,
     empty: 3_996_886_329,
     bytes: 364_109_528,
     emptyBytes: 1_901_546_505,
-    fraction: 3_534_934_314,
-    nan: 2_898_277_355,
+    digits: 3_496_082_407,
   })
 })
-test('anything but numbers, text and bytes is refused', () => {
-  for (const input of [null, {}, [1, 2], Uint16Array.of(1), 1n]) {
+test('anything but numbers, BigInts, text and bytes is refused', () => {
+  for (const input of [null, true, {}, [1, 2], Uint16Array.of(1)]) {
     expect(() => getSeed(input as unknown as string)).toThrow(TypeError)
   }
 })

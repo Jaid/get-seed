@@ -27,7 +27,7 @@ import getSeed from 'get-seed'
 
 getSeed() // a random seed
 getSeed(42) // 42
-getSeed('4294967297') // 1
+getSeed(4294967297n) // 1
 getSeed('Hanover') // 1733875327
 getSeed(Uint8Array.of(1, 2, 3)) // 364109528
 ```
@@ -51,13 +51,14 @@ The same seed comes in three forms:
 | Input | Seed |
 | --- | --- |
 | none or `undefined` | random |
-| an integer | its low 32 bits in two’s complement, so `42` stays `42` and `-1` gives 4 294 967 295 |
-| text of an integer in decimal digits, like `'42'`, `'+042'` or `'-1'` | that of the integer, exact at any length |
-| any other text | its hash as UTF-8 |
-| any other number, like `2.5` | the hash of its text, so the same as for `'2.5'` |
+| a number | rounded down and wrapped into the range: `42` and `42.9` give 42, `-1` gives 4 294 967 295 |
+| a BigInt | wrapped into the range |
+| text | its hash as UTF-8 |
 | a `Uint8Array` or an `ArrayBuffer` | the hash of its bytes, for a view only of those it covers |
 
-Anything else throws a `TypeError`. Text and bytes are hashed apart, so text doesn’t give the seed of its own UTF-8 bytes.
+Pass a number or a BigInt for a seed that resembles the input. Text is always hashed, so `'42'` doesn’t give 42: convert it with `Number()` or `BigInt()` first where it should. The fraction of a number doesn’t count, so `getSeed(Math.random())` is always 0.
+
+`NaN` and infinite numbers throw a `RangeError`, any other input a `TypeError`. Text and bytes are hashed apart, so text doesn’t give the seed of its own UTF-8 bytes.
 
 ### Hash
 
