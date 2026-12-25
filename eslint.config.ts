@@ -1,1 +1,3 @@
-export {default} from 'eslint-config-jaid'
+import {makeEslintConfig} from 'eslint-config-jaid'
+
+export default makeEslintConfig()
