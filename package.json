@@ -1,6 +1,6 @@
 {
   "name": "get-seed",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
   "description": "Random or repeatable seeds as a uint32, a uint16 or bytes, rolled with Web Crypto or derived from numbers, text or bytes.",
   "keywords": [
