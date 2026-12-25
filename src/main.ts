@@ -23,5 +23,5 @@ export default function getSeed(input?: SeedInput) {
   if (input instanceof ArrayBuffer) {
     return hash(new Uint8Array(input))
   }
-  throw new TypeError('A seed input has to be a number, a BigInt, a string, a Uint8Array or an ArrayBuffer.')
+  throw new TypeError(`invalid get-seed input: ${input as string}`)
 }
